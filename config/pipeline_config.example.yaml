@@ -1,0 +1,118 @@
+---
+# pipeline_config.example.yaml
+#
+# Example config for the internal DNA-seq alignment pipeline invoked by
+# scripts/07_run_alignment_pipeline.sh (the tool itself isn't included in
+# this repo -- see that script's header). This is a trimmed-down example:
+# a real config for this class of tool typically runs several hundred
+# lines and covers every downstream variant-calling stage (Mutect,
+# HaplotypeCaller, structural-variant callers, annotation, etc.) in
+# addition to the alignment/preprocessing steps shown here.
+#
+# All paths below are placeholders -- point them at your own reference
+# genome bundle and institution's HPC paths.
+
+project_name: example_project
+output_dir: ./data/bams_aligned
+sample_type: # optional; e.g. germline or ctdna
+seq_type: wgs # one of exome, targeted, rna or wgs
+seq_center: YOUR_SEQ_CENTER
+platform: Illumina
+flowcell_type: patterned # "random" or "patterned", depends on the sequencer used
+hpc_group:
+
+# --- reference files (point these at your own reference bundle) ---
+ref_type: hg38 # one of hg38, hg19, GRCh37 or GRCh38
+reference: /path/to/reference/genome.fa
+baits_bed: /path/to/reference/bait_probes_merged_sorted.bed
+targets_bed: /path/to/reference/target_covered_by_probes_sorted.bed
+gnomad: /path/to/reference/af-only-gnomad.hg38.vcf.gz
+dbsnp: /path/to/reference/dbSNP.vcf.gz
+gatk_known_1000g: /path/to/reference/1000G_phase1.snps.high_confidence.hg38.vcf.gz
+gatk_known_indels: /path/to/reference/known_indels.hg38.vcf.gz
+gatk_known_mills: /path/to/reference/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz
+
+# --- tool versions (module names/versions on your HPC's module system) ---
+trim_galore_version: 0.6.6
+fastqc_version: 0.11.5
+bwa_version: 0.7.15
+samtools_version: 1.20
+picard_version: 2.10.9
+gatk_version: 3.8
+gatk_cnv_version: 4.6.0.0
+
+# --- per-step parameters ---
+trim_adapters:
+    run: N # this repo's scripts/03_trim_fastq.sh handles trimming separately
+    parameters:
+        trim:
+            mem: 4G
+            time: '24:00:00'
+fastqc:
+    run: Y
+    parameters:
+        fastqc:
+            mem: 2G
+            time: '24:00:00'
+bwa:
+    run: Y
+    aligner: bwamem
+    reference: /path/to/reference/bwa_index/genome.fa
+    parameters:
+        bwa:
+            mem:
+                normal: 16G
+                tumour: 16G
+            n_cpus:
+                normal: 4
+                tumour: 4
+            time:
+                normal: '24:00:00'
+                tumour: '48:00:00'
+        sort:
+            mem:
+                normal: 16G
+                tumour: 16G
+            time:
+                normal: '24:00:00'
+                tumour: '48:00:00'
+        index:
+            mem:
+                normal: 8G
+                tumour: 8G
+            time:
+                normal: '05:00:00'
+                tumour: '05:00:00'
+        merge:
+            tool: 'sambamba' # or 'picard'
+            mark_dup: Y
+            n_cpus: 4
+            java_mem:
+                normal: 7g
+                tumour: 11g
+            mem:
+                normal: 8G
+                tumour: 12G
+            time:
+                normal: '48:00:00'
+                tumour: '48:00:00'
+gatk:
+    run: N # this repo's scripts/11_clean_reads_and_run_bqsr.sh handles BQSR separately
+    parameters:
+        bqsr:
+            java_mem: 11g
+            mem: 12G
+            time:
+                normal: '48:00:00'
+                tumour: '72:00:00'
+        recalibrate:
+            java_mem: 11g
+            mem: 12G
+            time:
+                normal: '48:00:00'
+                tumour: '72:00:00'
+
+# ... a full config would continue with sections for variant calling
+# (mutect/mutect2/haplotype_caller), QC (bamqc/coverage), structural
+# variants (mavis/svict/delly), and annotation (vcf2maf/VEP), each
+# following the same run: Y/N + parameters: {mem, time, n_cpus} pattern.
